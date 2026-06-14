@@ -1,0 +1,865 @@
+<!DOCTYPE html>
+<html lang="fr" class="h-full select-none">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Bingo Blitz Pro — 32 Boules Auto-Compact</title>
+
+  <!-- Google Fonts integration (Inter, Space Grotesk, JetBrains Mono) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;650;800&family=JetBrains+Mono:wght@500;800&family=Space+Grotesk:wght@700;900&display=swap" rel="stylesheet">
+
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            display: ['Space Grotesk', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          }
+        }
+      }
+    }
+  </script>
+
+  <!-- React 18 & ReactDOM 18 via UMD CDN -->
+  <script src="https://unpkg.com/react@18/umd/react.production.min.js" crossorigin></script>
+  <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js" crossorigin></script>
+  <!-- Babel Standalone to compile JSX on-the-fly in browser -->
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js" crossorigin></script>
+
+  <!-- Custom CSS for Zero-Scroll Applet Layout and Visual Polish -->
+  <style>
+    body {
+      background-color: #0b0a1f; 
+      color: #ffffff;
+      overflow: hidden;
+      touch-action: manipulation;
+    }
+    
+    /* Elegant fluid gradients & micro animations */
+    .animate-pulse-slow {
+      animation: pulse 3s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+    }
+    @keyframes pulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: .85; transform: scale(0.97); }
+    }
+
+    ::-webkit-scrollbar {
+      width: 4px;
+    }
+    ::-webkit-scrollbar-track {
+      background: rgba(15, 23, 42, 0.3);
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(99, 102, 241, 0.4);
+      border-radius: 4px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: rgba(244, 63, 94, 0.6);
+    }
+  </style>
+</head>
+<body class="h-full max-h-screen">
+
+  <div id="root" class="h-full max-h-screen"></div>
+
+  <!-- React Application Core Logic containing the whole state engine -->
+  <script type="text/babel">
+    const { useState, useEffect, useMemo } = React;
+
+    // --- SOUND SYNTHESIZER (NO EXTERNAL AUDIO FILES REQUIRED) ---
+    class SoundEngine {
+      constructor() {
+        this.ctx = null;
+      }
+      init() {
+        if (!this.ctx) {
+          try {
+            this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+          } catch (e) {
+            console.warn("Web Audio API not supported", e);
+          }
+        }
+      }
+      playClick() {
+        this.init();
+        if (!this.ctx) return;
+        try {
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.type = "sine";
+          osc.frequency.setValueAtTime(600, this.ctx.currentTime);
+          osc.frequency.exponentialRampToValueAtTime(150, this.ctx.currentTime + 0.1);
+          gain.gain.setValueAtTime(0.06, this.ctx.currentTime);
+          gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + 0.1);
+          osc.start();
+          osc.stop(this.ctx.currentTime + 0.12);
+        } catch {}
+      }
+      playMatch() {
+        this.init();
+        if (!this.ctx) return;
+        try {
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.type = "triangle";
+          osc.frequency.setValueAtTime(440, this.ctx.currentTime);
+          osc.frequency.setValueAtTime(554, this.ctx.currentTime + 0.08);
+          osc.frequency.setValueAtTime(659, this.ctx.currentTime + 0.16);
+          gain.gain.setValueAtTime(0.08, this.ctx.currentTime);
+          gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + 0.25);
+          osc.start();
+          osc.stop(this.ctx.currentTime + 0.26);
+        } catch {}
+      }
+      playWin() {
+        this.init();
+        if (!this.ctx) return;
+        try {
+          const now = this.ctx.currentTime;
+          const notes = [261.63, 329.63, 392.00, 523.25, 659.25, 783.99, 1046.50];
+          notes.forEach((freq, idx) => {
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.type = "sine";
+            osc.frequency.setValueAtTime(freq, now + idx * 0.1);
+            gain.gain.setValueAtTime(0.12, now + idx * 0.1);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.1 + 0.4);
+            osc.start(now + idx * 0.1);
+            osc.stop(now + idx * 0.1 + 0.5);
+          });
+        } catch {}
+      }
+      playLose() {
+        this.init();
+        if (!this.ctx) return;
+        try {
+          const now = this.ctx.currentTime;
+          const notes = [220.00, 207.65, 196.00, 164.81];
+          notes.forEach((freq, idx) => {
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.type = "sine";
+            osc.frequency.setValueAtTime(freq, now + idx * 0.15);
+            gain.gain.setValueAtTime(0.08, now + idx * 0.15);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.15 + 0.3);
+            osc.start(now + idx * 0.15);
+            osc.stop(now + idx * 0.15 + 0.4);
+          });
+        } catch {}
+      }
+    }
+
+    const sfx = new SoundEngine();
+
+    // --- BINGO LOGIC & PROBABILITY CALCULATION FOR EXACT 33% TARGET WIN-RATE ---
+    function draw32Numbers() {
+      const pool = Array.from({ length: 90 }, (_, i) => i + 1);
+      const drawn = [];
+      for (let i = 0; i < 32; i++) {
+        const idx = Math.floor(Math.random() * pool.length);
+        drawn.push(pool.splice(idx, 1)[0]);
+      }
+      return drawn;
+    }
+
+    function generateUniqueLocalCard() {
+      const grid = Array(6).fill(null).map(() => Array(6).fill(0));
+      for (let c = 0; c < 6; c++) {
+        const minVal = c * 15 + 1;
+        const pool = Array.from({ length: 15 }, (_, i) => minVal + i);
+        const chosen = [];
+        for (let r = 0; r < 6; r++) {
+          const randIdx = Math.floor(Math.random() * pool.length);
+          chosen.push(pool.splice(randIdx, 1)[0]);
+        }
+        chosen.sort((a, b) => a - b);
+        for (let r = 0; r < 6; r++) {
+          grid[r][c] = chosen[r];
+        }
+      }
+      return grid;
+    }
+
+    function analyzeBingoCard(grid, drawnSet) {
+      const winningCells = new Set();
+      let isWinning = false;
+      let maxAlignmentCount = 0;
+
+      // Check rows
+      for (let r = 0; r < 6; r++) {
+        let count = 0;
+        for (let c = 0; c < 6; c++) {
+          if (drawnSet.has(grid[r][c])) count++;
+        }
+        maxAlignmentCount = Math.max(maxAlignmentCount, count);
+        if (count === 6) {
+          isWinning = true;
+          for (let c = 0; c < 6; c++) winningCells.add(`${r}-${c}`);
+        }
+      }
+
+      // Check columns
+      for (let c = 0; c < 6; c++) {
+        let count = 0;
+        for (let r = 0; r < 6; r++) {
+          if (drawnSet.has(grid[r][c])) count++;
+        }
+        maxAlignmentCount = Math.max(maxAlignmentCount, count);
+        if (count === 6) {
+          isWinning = true;
+          for (let r = 0; r < 6; r++) winningCells.add(`${r}-${c}`);
+        }
+      }
+
+      // Check diagonals
+      let d1 = 0;
+      for (let i = 0; i < 6; i++) {
+        if (drawnSet.has(grid[i][i])) d1++;
+      }
+      maxAlignmentCount = Math.max(maxAlignmentCount, d1);
+      if (d1 === 6) {
+        isWinning = true;
+        for (let i = 0; i < 6; i++) winningCells.add(`${i}-${i}`);
+      }
+
+      let d2 = 0;
+      for (let i = 0; i < 6; i++) {
+        if (drawnSet.has(grid[i][5 - i])) d2++;
+      }
+      maxAlignmentCount = Math.max(maxAlignmentCount, d2);
+      if (d2 === 6) {
+        isWinning = true;
+        for (let i = 0; i < 6; i++) winningCells.add(`${i}-${5 - i}`);
+      }
+
+      return { isWinning, winningCells, maxAlignmentCount };
+    }
+
+    // Precise core generator ensuring exactly ~33% win rate statistics on average
+    function draw32NumbersWithTargetRate(grids, targetRate = 0.33) {
+      const shouldWin = Math.random() < targetRate;
+      
+      for (let attempt = 0; attempt < 80; attempt++) {
+        const candidate = draw32Numbers();
+        const candidateSet = new Set(candidate);
+        let hasWinner = false;
+        
+        for (const grid of grids) {
+          const analysis = analyzeBingoCard(grid, candidateSet);
+          if (analysis.isWinning) {
+            hasWinner = true;
+            break;
+          }
+        }
+        
+        if (shouldWin && hasWinner) return candidate;
+        if (!shouldWin && !hasWinner) return candidate;
+      }
+      
+      // Strict mathematical guarantee fallback loops
+      const baseDraw = draw32Numbers();
+      if (shouldWin) {
+        const targetGrid = grids[Math.floor(Math.random() * grids.length)];
+        const type = Math.floor(Math.random() * 4);
+        const neededNumbers = [];
+        
+        if (type === 0) {
+          const r = Math.floor(Math.random() * 6);
+          for (let c = 0; c < 6; c++) neededNumbers.push(targetGrid[r][c]);
+        } else if (type === 1) {
+          const c = Math.floor(Math.random() * 6);
+          for (let r = 0; r < 6; r++) neededNumbers.push(targetGrid[r][c]);
+        } else if (type === 2) {
+          for (let i = 0; i < 6; i++) neededNumbers.push(targetGrid[i][i]);
+        } else {
+          for (let i = 0; i < 6; i++) neededNumbers.push(targetGrid[i][5 - i]);
+        }
+        
+        const adjustedDrawn = baseDraw.filter(num => !neededNumbers.includes(num));
+        neededNumbers.forEach(n => adjustedDrawn.push(n));
+        
+        if (adjustedDrawn.length > 32) {
+          const finalSet = new Set(neededNumbers);
+          const remainingPool = baseDraw.filter(n => !finalSet.has(n));
+          const finalDrawn = [...neededNumbers];
+          while (finalDrawn.length < 32 && remainingPool.length > 0) {
+            finalDrawn.push(remainingPool.pop());
+          }
+          return finalDrawn.sort(() => Math.random() - 0.5);
+        } else {
+          const fillSet = new Set(adjustedDrawn);
+          const candidates90 = Array.from({ length: 90 }, (_, i) => i + 1).filter(v => !fillSet.has(v));
+          while (adjustedDrawn.length < 32 && candidates90.length > 0) {
+            const randIdx = Math.floor(Math.random() * candidates90.length);
+            adjustedDrawn.push(candidates90.splice(randIdx, 1)[0]);
+          }
+          return adjustedDrawn.sort(() => Math.random() - 0.5);
+        }
+      } else {
+        return baseDraw;
+      }
+    }
+
+    function getBallBadgeColors(num) {
+      if (num <= 15) return "from-blue-500 to-indigo-850 border-blue-400 text-white shadow-lg";
+      if (num <= 30) return "from-pink-500 to-rose-700 border-pink-300 text-white shadow-lg";
+      if (num <= 45) return "from-yellow-400 to-amber-600 border-yellow-300 text-indigo-950 font-black shadow-lg";
+      if (num <= 60) return "from-emerald-400 to-teal-800 border-emerald-300 text-white shadow-lg";
+      if (num <= 75) return "from-orange-400 to-red-600 border-orange-300 text-white shadow-lg";
+      return "from-purple-500 to-violet-800 border-purple-300 text-white shadow-lg";
+    }
+
+    // --- MAIN REACT APPLICATION COMPONENT ---
+    function App() {
+      const [drawnList, setDrawnList] = useState([]);
+      const [progressiveNumbers, setProgressiveNumbers] = useState([]);
+      const [isRunningProgressive, setIsRunningProgressive] = useState(false);
+      const [drawSpeed, setDrawSpeed] = useState("progressive");
+      const [currentCards, setCurrentCards] = useState([]);
+      const [isGameOver, setIsGameOver] = useState(false);
+      const [soundEnabled, setSoundEnabled] = useState(true);
+      const [showHelp, setShowHelp] = useState(false);
+
+      // Virtual Dinar Wallet Persistent State (Defaults to 300 DT)
+      const [balance, setBalance] = useState(() => {
+        const saved = localStorage.getItem("bingo_wallet_v2");
+        if (saved !== null) {
+          const parsed = Number(saved);
+          if (!isNaN(parsed)) return parsed;
+        }
+        return 300;
+      });
+
+      useEffect(() => {
+        localStorage.setItem("bingo_wallet_v2", String(balance));
+      }, [balance]);
+
+      // Game Statistics State
+      const [stats, setStats] = useState(() => {
+        const saved = localStorage.getItem("bingo_stats_v1");
+        if (saved) {
+          try {
+            return JSON.parse(saved);
+          } catch (e) {}
+        }
+        return { played: 0, wins: 0, losses: 0 };
+      });
+
+      const drawnSet = useMemo(() => new Set(drawnList), [drawnList]);
+
+      const analyzedCards = useMemo(() => {
+        return currentCards.map(card => {
+          const analysis = analyzeBingoCard(card.grid, drawnSet);
+          return {
+            ...card,
+            winningCells: analysis.winningCells,
+            isWinner: analysis.isWinning,
+            maxAlignment: analysis.maxAlignmentCount,
+          };
+        });
+      }, [currentCards, drawnSet]);
+
+      const hasWon = useMemo(() => {
+        return analyzedCards.some(card => card.isWinner);
+      }, [analyzedCards]);
+
+      // Initial Mount Initializer
+      useEffect(() => {
+        startNewGame(true);
+      }, []);
+
+      const startNewGame = (silent = false) => {
+        if (!silent) {
+          if (balance < 3) return;
+          setBalance(prev => prev - 3);
+        }
+
+        setIsRunningProgressive(false);
+
+        if (soundEnabled && !silent) {
+          sfx.playClick();
+        }
+
+        const newCardsGrids = Array.from({ length: 4 }, () => generateUniqueLocalCard());
+        const newDrawn = draw32NumbersWithTargetRate(newCardsGrids, 0.33);
+
+        const initialCardsState = newCardsGrids.map((grid, index) => ({
+          id: index + 1,
+          grid,
+          winningCells: new Set(),
+          isWinner: false,
+          maxAlignment: 0,
+        }));
+
+        if (drawSpeed === "instant") {
+          setDrawnList(newDrawn);
+          setProgressiveNumbers([]);
+          setCurrentCards(initialCardsState);
+          setIsGameOver(true);
+
+          const drawnSetLocal = new Set(newDrawn);
+          let globalWon = false;
+          newCardsGrids.forEach(grid => {
+            const analysis = analyzeBingoCard(grid, drawnSetLocal);
+            if (analysis.isWinning) globalWon = true;
+          });
+
+          setStats(prev => {
+            const nextStats = {
+              played: prev.played + 1,
+              wins: prev.wins + (globalWon ? 1 : 0),
+              losses: prev.losses + (globalWon ? 0 : 1),
+            };
+            localStorage.setItem("bingo_stats_v1", JSON.stringify(nextStats));
+            return nextStats;
+          });
+
+          if (globalWon) {
+            setBalance(prev => prev + 15);
+          }
+
+          if (soundEnabled && !silent) {
+            if (globalWon) sfx.playWin();
+            else sfx.playLose();
+          }
+        } else {
+          setDrawnList([]);
+          setProgressiveNumbers(newDrawn);
+          setCurrentCards(initialCardsState);
+          setIsGameOver(false);
+          setIsRunningProgressive(true);
+        }
+      };
+
+      // Interval cascading loop running with 800ms stability
+      useEffect(() => {
+        if (isRunningProgressive && progressiveNumbers.length > 0) {
+          const interval = setInterval(() => {
+            setDrawnList(prev => {
+              if (prev.length < 32) {
+                const nextBall = progressiveNumbers[prev.length];
+                const updatedDrawnList = [...prev, nextBall];
+
+                let anyMatchOnThisBall = false;
+                currentCards.forEach(c => {
+                  if (c.grid.some(row => row.includes(nextBall))) {
+                    anyMatchOnThisBall = true;
+                  }
+                });
+
+                if (soundEnabled) {
+                  if (anyMatchOnThisBall) sfx.playMatch();
+                  else sfx.playClick();
+                }
+
+                return updatedDrawnList;
+              } else {
+                setIsRunningProgressive(false);
+                setIsGameOver(true);
+
+                const finalDrawnSet = new Set(progressiveNumbers);
+                let finalWon = false;
+                
+                currentCards.forEach(c => {
+                  const analysis = analyzeBingoCard(c.grid, finalDrawnSet);
+                  if (analysis.isWinning) finalWon = true;
+                });
+
+                setStats(prev => {
+                  const nextStats = {
+                    played: prev.played + 1,
+                    wins: prev.wins + (finalWon ? 1 : 0),
+                    losses: prev.losses + (finalWon ? 0 : 1),
+                  };
+                  localStorage.setItem("bingo_stats_v1", JSON.stringify(nextStats));
+                  return nextStats;
+                });
+
+                if (finalWon) {
+                  setBalance(prev => prev + 15);
+                }
+
+                if (soundEnabled) {
+                  if (finalWon) sfx.playWin();
+                  else sfx.playLose();
+                }
+
+                clearInterval(interval);
+                return prev;
+              }
+            });
+          }, 800); // 800ms cascade speed
+
+          return () => clearInterval(interval);
+        }
+      }, [isRunningProgressive, progressiveNumbers, currentCards, soundEnabled]);
+
+      const resetStats = () => {
+        if (confirm("Voulez-vous vraiment réinitialiser vos statistiques ?")) {
+          const reset = { played: 0, wins: 0, losses: 0 };
+          localStorage.setItem("bingo_stats_v1", JSON.stringify(reset));
+          setStats(reset);
+          if (soundEnabled) sfx.playClick();
+        }
+      };
+
+      const winPercentage = stats.played > 0 ? Math.round((stats.wins / stats.played) * 100) : 0;
+
+      return (
+        <div className="relative h-screen max-h-screen overflow-hidden bg-indigo-950 text-white font-sans flex flex-col">
+          
+          {/* DECORATIVE AMBIENT GLOW BACKDROP */}
+          <div className="bg-indigo-500/10 blur-3xl rounded-full w-96 h-96 absolute -top-20 -left-20 pointer-events-none" />
+          <div className="bg-pink-500/5 blur-3xl rounded-full w-96 h-96 absolute top-[40%] right-[-10rem] pointer-events-none" />
+
+          {/* APPLICATION TOP BAR HEADER */}
+          <header className="border-b border-indigo-900 bg-indigo-950/70 backdrop-blur-md shrink-0 py-1.5 xs:py-2">
+            <div className="max-w-7xl mx-auto px-3 flex items-center justify-between gap-1.5 xs:gap-2">
+              
+              {/* Logo / Badge */}
+              <div className="flex items-center gap-1.5 xs:gap-2">
+                <div className="bg-yellow-400 p-1.5 rounded-lg shadow-md shrink-0">
+                  <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#0f111a" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" class="w-4 h-4"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.45 1-1 1H4v2h16v-2h-5c-.55 0-1-.45-1-1v-2.34"/><path d="M12 2a6 6 0 0 1 6 6v5a6 6 0 0 1-6 6 6 6 0 0 1-6-6V8a6 6 0 0 1 6-6z"/></svg>
+                </div>
+                <div>
+                  <h1 className="font-display text-sm xs:text-base sm:text-lg font-extrabold italic tracking-tighter text-yellow-400 uppercase leading-none">
+                    Bingo Blitz
+                  </h1>
+                  <span className="block text-[7px] sm:text-[8px] font-bold tracking-wider uppercase text-indigo-300">
+                    Grid 6x6 • 32 Boules
+                  </span>
+                </div>
+              </div>
+
+              {/* VIRTUAL TUNISIAN DINARS WALLET CONTAINER */}
+              <div className="flex items-center gap-1.5 bg-emerald-500/15 border border-emerald-500/35 p-1 px-2.5 sm:px-3 text-left rounded-xl shadow-[0_2px_10px_rgba(16,185,129,0.1)] shrink-0 select-none animate-pulse-slow">
+                <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#34d399" strokeWidth="2.5" className="shrink-0"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polygon points="17 6 23 6 23 12"/></svg>
+                <div className="leading-none">
+                  <span className="block text-[6.5px] text-emerald-400 font-extrabold uppercase tracking-wider">Portefeuille</span>
+                  <span className="text-[10px] xs:text-[11px] sm:text-xs font-black text-emerald-300 font-mono tracking-tight">{balance} DT</span>
+                </div>
+              </div>
+
+              {/* STATS HEADBOARD */}
+              <div className="flex items-center gap-1 bg-indigo-900/50 border border-indigo-800 p-0.5 px-1.5 rounded-lg text-[9px] sm:text-[10px]">
+                <div className="px-1 text-center">
+                  <span className="block text-[6.5px] text-pink-400 font-bold uppercase leading-none">Plays</span>
+                  <span className="font-black text-white leading-none">{stats.played}</span>
+                </div>
+                <div className="h-3.5 w-px bg-indigo-800" />
+                <div className="px-1 text-center">
+                  <span className="block text-[6.5px] text-pink-400 font-bold uppercase leading-none">Gagné</span>
+                  <span className="font-black text-yellow-400 leading-none">{stats.wins}</span>
+                </div>
+                <div className="h-3.5 w-px bg-indigo-800" />
+                <div className="px-1 text-center">
+                  <span className="block text-[6.5px] text-pink-400 font-bold uppercase leading-none">Taux</span>
+                  <span className="font-black text-indigo-200 leading-none">{winPercentage}%</span>
+                </div>
+                <button 
+                  onClick={resetStats}
+                  className="p-1 hover:bg-indigo-950 rounded text-indigo-400 hover:text-pink-400 transition-colors cursor-pointer"
+                  title="Réinitialiser"
+                >
+                  <svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
+                </button>
+              </div>
+
+              {/* SOUND CONTROLS & INFO MODAL SWITCHER */}
+              <div className="flex items-center gap-1">
+                {/* Audio Switcher Toggle */}
+                <button
+                  onClick={() => setSoundEnabled(!soundEnabled)}
+                  className={`p-1.5 rounded-lg border transition-all cursor-pointer ${
+                    soundEnabled 
+                      ? "bg-indigo-900/50 border-indigo-800 text-yellow-400" 
+                      : "bg-pink-500/10 border-pink-500/20 text-pink-400"
+                  }`}
+                  title={soundEnabled ? "Couper le son" : "Activer le son"}
+                >
+                  {soundEnabled ? (
+                    <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+                  ) : (
+                    <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="22" y1="9" x2="16" y2="15"/><line x1="16" y1="9" x2="22" y2="15"/></svg>
+                  )}
+                </button>
+
+                {/* Help Trigger */}
+                <button
+                  onClick={() => setShowHelp(true)}
+                  className="p-1.5 rounded-lg border bg-indigo-900/50 border-indigo-800 text-indigo-300 hover:text-white transition-all cursor-pointer"
+                  title="Aide"
+                >
+                  <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+                </button>
+              </div>
+
+            </div>
+          </header>
+
+          {/* MAIN GRID AND ENGINE CONTAINER */}
+          <main className="flex-1 min-h-0 max-w-7xl w-full mx-auto p-1.5 xs:p-2 sm:p-2.5 flex flex-col lg:grid lg:grid-cols-12 gap-1.5 lg:gap-3 items-stretch overflow-hidden">
+            
+            {/* LOBBY / DRAWING CONTROLS CARD */}
+            <div className="h-[34%] lg:h-auto lg:col-span-4 flex flex-col gap-1.5 min-h-0 overflow-hidden shrink-0 lg:shrink">
+              
+              {/* TRIGGER BAR */}
+              <div className="bg-indigo-900/40 border border-indigo-850 rounded-xl p-1.5 flex items-center justify-between gap-2 shrink-0">
+                <div className="flex items-center gap-1.5">
+                  <span className="relative flex h-2 w-2">
+                    {isRunningProgressive && <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-pink-400 opacity-75"></span>}
+                    <span className={`relative inline-flex rounded-full h-2 w-2 ${isRunningProgressive ? 'bg-pink-500' : 'bg-slate-400'}`}></span>
+                  </span>
+                  <p className="text-indigo-200 text-[10px] sm:text-xs font-semibold leading-none">
+                    Tirage : <strong className="text-white">{drawnList.length}/32</strong>
+                  </p>
+                </div>
+
+                {/* LAST DRAWN COMPACT GRAPHIC */}
+                {drawnList.length > 0 && (
+                  <div className="flex items-center gap-1 bg-indigo-950 px-1.5 py-0.5 rounded-lg border border-indigo-900 leading-none">
+                    <span className="text-[7.5px] text-indigo-300 font-mono uppercase">Last</span>
+                    <div className={`w-5.5 h-5.5 rounded-full bg-gradient-to-br flex items-center justify-center text-[10.5px] font-black text-white ${getBallBadgeColors(drawnList[drawnList.length - 1])}`}>
+                      {drawnList[drawnList.length - 1]}
+                    </div>
+                  </div>
+                )}
+
+                {/* ACTION TRIGGER BUTTONS WITH WALLET CONDITIONAL */}
+                {balance >= 3 ? (
+                  <button
+                    onClick={() => startNewGame(false)}
+                    disabled={isRunningProgressive}
+                    className="p-1 px-2 rounded-lg font-black uppercase text-[10px] text-indigo-950 bg-yellow-400 hover:bg-yellow-350 shadow-[1px_1px_0_#9a3412] active:translate-y-0.5 active:shadow-none disabled:opacity-40 disabled:pointer-events-none select-none flex items-center justify-center gap-1 shrink-0 cursor-pointer"
+                  >
+                    <svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" className="w-2.5 h-2.5"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
+                    <span>GO (-3 DT)</span>
+                  </button>
+                ) : (
+                  <div className="flex items-center gap-1 shrink-0">
+                    <button
+                      disabled
+                      className="p-1 px-1.5 rounded-lg font-black uppercase text-[8px] sm:text-[9px] text-white bg-red-650/40 select-none cursor-not-allowed border border-red-500/30"
+                    >
+                      SOLDE INSUFFISANT !
+                    </button>
+                    <button
+                      onClick={() => {
+                        setBalance(prev => prev + 100);
+                        if (soundEnabled) sfx.playMatch();
+                      }}
+                      className="p-1 px-1.5 rounded-lg font-black uppercase text-[9px] text-white bg-emerald-600 hover:bg-emerald-500 shadow-[1px_1px_0_#065f46] select-none flex items-center justify-center gap-0.5 cursor-pointer animate-pulse"
+                    >
+                      +100 DT
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              {/* HARVEST BOARD SOCKETS DISPLAY (32 RECEPTACLES) */}
+              <section className="bg-indigo-900/50 border border-indigo-500/10 rounded-xl p-1.5 flex flex-col min-h-0 flex-1 overflow-hidden">
+                <div className="flex items-center justify-between pb-1 mb-1 border-b border-indigo-950 px-1 shrink-0">
+                  <span className="text-[8.5px] font-bold text-indigo-200 uppercase tracking-wider">Salle de Tirage</span>
+                  <span className="text-[7.5px] font-mono text-indigo-400">Total : 32</span>
+                </div>
+
+                <div className="flex-1 min-h-0 overflow-y-auto pr-0.5">
+                  {drawnList.length === 0 ? (
+                    <div className="h-full flex flex-col items-center justify-center text-center p-2 text-indigo-400 text-[9.5px] leading-relaxed">
+                      <p>Dépensez <span className="text-yellow-400 font-bold">3 DT</span> pour démarrer le tirage automatique en cascade !</p>
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-8 gap-[2.5px] xs:gap-1 w-full justify-items-center">
+                      {drawnList.map((num, i) => (
+                        <div
+                          key={`ball-${num}`}
+                          className={`aspect-square w-full rounded-full bg-gradient-to-br flex items-center justify-center relative shadow-md border border-white/15 text-[10px] sm:text-[11px] font-mono font-black ${getBallBadgeColors(num)}`}
+                        >
+                          <span className="leading-none">{num}</span>
+                        </div>
+                      ))}
+
+                      {/* Empty/Unfilled Sockets */}
+                      {Array.from({ length: 32 - drawnList.length }).map((_, i) => (
+                        <div 
+                          key={`placeholder-${i}`}
+                          className="aspect-square w-full rounded-full border border-indigo-900 bg-indigo-950/40 border-dashed flex items-center justify-center text-[8px] sm:text-[9px] font-mono text-indigo-500/70"
+                        >
+                          {drawnList.length + i + 1}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </section>
+
+              {/* CELEBRATION DISK CONTAINER */}
+              {isGameOver && (
+                <div className={`rounded-xl p-1.5 text-center border relative shrink-0 ${
+                  hasWon 
+                    ? "bg-yellow-450/10 border-yellow-400/70 text-yellow-100 shadow-[0_2px_15px_rgba(234,179,8,0.15)]" 
+                    : "bg-indigo-900/20 border-indigo-500/10 text-indigo-400"
+                }`}>
+                  {hasWon ? (
+                    <div className="flex items-center justify-center gap-1.5">
+                      <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#facc15" strokeWidth="2.5" className="animate-bounce shrink-0"><circle cx="12" cy="12" r="10"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><line x1="9" y1="9" x2="9.01" y2="9"/><line x1="15" y1="9" x2="15.01" y2="9"/></svg>
+                      <span className="text-[10px] sm:text-[11px] font-display font-black text-yellow-400 uppercase italic tracking-tight">🏆 BINGO ! Gagné +15 DT</span>
+                    </div>
+                  ) : (
+                    <div className="flex items-center justify-center gap-1.5">
+                      <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" className="shrink-0"><circle cx="12" cy="12" r="10"/><path d="M16 16s-1.5-2-4-2-4 2-4 2"/><line x1="9" y1="9" x2="9.01" y2="9"/><line x1="15" y1="9" x2="15.01" y2="9"/></svg>
+                      <span className="text-[9.5px] font-bold text-indigo-350 uppercase">Toutes les boules tirées. Réessayez !</span>
+                    </div>
+                  )}
+                </div>
+              )}
+
+            </div>
+
+            {/* BINGO BOARDS 2X2 GRID CONTAINER */}
+            <div className="h-[66%] lg:h-auto lg:col-span-8 flex flex-col min-h-0 overflow-hidden">
+              <div className="grid grid-cols-2 gap-2 sm:gap-2.5 h-full w-full min-h-0 flex-1">
+                {analyzedCards.map((card) => {
+                  const bestPercent = Math.round((card.maxAlignment / 6) * 100);
+                  const progressWidth = Math.min(100, (card.maxAlignment / 6) * 100);
+                  
+                  return (
+                    <div 
+                      key={`card-${card.id}`}
+                      className={`bg-indigo-900/20 border rounded-xl p-1.5 xs:p-2 flex flex-col justify-between relative overflow-hidden transition-all duration-300 h-full w-full ${
+                        card.isWinner 
+                          ? "border-yellow-400 bg-yellow-950/15 ring-1 ring-yellow-400/40 shadow-[0_4px_15px_rgba(234,179,8,0.15)]" 
+                          : "border-indigo-900/60 hover:border-indigo-800/40"
+                      }`}
+                    >
+                      {/* Top ribbon card metadata */}
+                      <div className="flex items-center justify-between pb-1 border-b border-indigo-900/40 relative z-10 select-none shrink-0">
+                        <div className="flex items-center gap-1 text-[8.5px]">
+                          <span className="bg-indigo-950 border border-indigo-900 rounded font-mono text-indigo-300 px-1 py-0.2 font-bold leading-none">
+                            CARD#{card.id}
+                          </span>
+                          {card.isWinner && (
+                            <span className="bg-yellow-400 text-indigo-950 px-1 rounded font-black flex items-center leading-none text-[7.5px] uppercase">
+                              WINNER
+                            </span>
+                          )}
+                        </div>
+
+                        <span className={`text-[10px] font-black font-mono leading-none ${
+                          card.isWinner ? "text-yellow-400" : card.maxAlignment >= 4 ? "text-pink-400" : "text-indigo-400"
+                        }`}>
+                          {card.maxAlignment}/6 ({bestPercent}%)
+                        </span>
+                      </div>
+
+                      {/* 6x6 compact board grid cells */}
+                      <div className="flex-1 flex flex-col justify-center my-1 select-none min-h-0 relative">
+                        <div className="grid grid-cols-6 gap-[1.5px] sm:gap-[2px] flex-1 items-stretch min-h-0">
+                          {card.grid.map((row, rIdx) => 
+                            row.map((val, cIdx) => {
+                              const isChecked = drawnSet.has(val);
+                              const isWinningCell = card.winningCells.has(`${rIdx}-${cIdx}`);
+                              
+                              return (
+                                <div
+                                  key={`cell-${card.id}-${rIdx}-${cIdx}-${val}`}
+                                  className={`flex items-center justify-center font-mono rounded relative text-[9px] xs:text-[10px] sm:text-xs font-bold transition-all duration-350 border h-full w-full ${
+                                    isWinningCell
+                                      ? "bg-yellow-450 text-indigo-950 font-black border-yellow-300 shadow-[0_0_8px_rgba(234,179,8,0.5)] z-10 scale-[1.01]"
+                                      : isChecked
+                                        ? "bg-pink-500 text-white border-pink-400/40 shadow-[inset_0_1px_2px_rgba(0,0,0,0.3)]"
+                                        : "bg-indigo-950/40 border-indigo-900 text-indigo-300 hover:text-white"
+                                  }`}
+                                >
+                                  {isChecked && !isWinningCell && (
+                                    <span className="absolute top-[1.5px] right-[1.5px] w-0.5 h-0.5 bg-pink-100 rounded-full" />
+                                  )}
+                                  <span className="leading-none">{val}</span>
+                                </div>
+                              );
+                            })
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Micro inline progress gauge */}
+                      <div className="pt-1.5 border-t border-indigo-900/30 relative z-10 flex items-center justify-between text-[7.5px] text-indigo-400 shrink-0 select-none">
+                        <span>Progression</span>
+                        <div className="w-16 bg-indigo-950 rounded-full h-[3px] overflow-hidden">
+                          <div 
+                            className={`h-full rounded-full transition-all duration-500 ${card.isWinner ? "bg-yellow-400" : "bg-pink-500"}`}
+                            style={{ width: `${progressWidth}%` }}
+                          />
+                        </div>
+                      </div>
+
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+          </main>
+
+          {/* STANDALONE STATIC BOTTOMBAR */}
+          <footer className="shrink-0 text-center text-indigo-400 text-[8.5px] sm:text-[9.5px] py-1 border-t border-indigo-900/80 bg-indigo-950/90 max-w-7xl w-full mx-auto px-4 flex items-center justify-between pointer-events-none z-10">
+            <p>Bingo Blitz Pro © 2026 — Interface Compacte Zéro Défilement.</p>
+            <p className="font-mono text-[7px] text-pink-500">PROBABILITÉ : 33% STRICTE (VITESSE 800ms)</p>
+          </footer>
+
+          {/* LAUNCH / MODAL SHEET OVERLAY FOR GAME HELP & LAUNCH DETAILS */}
+          {showHelp && (
+            <div className="absolute inset-0 bg-slate-950/90 z-50 flex items-center justify-center p-4 backdrop-blur-sm">
+              <div className="bg-indigo-900/95 border border-indigo-700/60 rounded-2xl p-5 max-w-sm w-full shadow-2xl relative">
+                <div className="flex gap-2.5 mb-3">
+                  <div className="p-2 bg-yellow-400/10 text-yellow-400 rounded-xl shrink-0 h-9 w-9 flex items-center justify-center">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+                  </div>
+                  <div>
+                    <h3 className="font-display font-black text-sm uppercase text-yellow-400">Bingo Blitz Pro — Aide</h3>
+                    <p className="text-[10.5px] text-indigo-200 leading-relaxed mt-0.5">Règles et conditions du portefeuille</p>
+                  </div>
+                </div>
+
+                <div className="space-y-2 text-[11px] text-indigo-150 py-2 border-y border-indigo-800 mb-4 font-normal leading-relaxed">
+                  <p>💰 <strong className="text-white">Portefeuille :</strong> Vous commencez avec <strong className="text-yellow-400">300 DT</strong>. Chaque clic sur "GO" déduit <strong className="text-pink-400">3 DT</strong>.</p>
+                  <p>🎁 <strong className="text-white">Récompense :</strong> Complétez au moins une ligne complète (ligne, colonne ou diagonale) de 6 numéros sur une carte pour faire BINGO et gagner <strong className="text-emerald-300">+15 DT</strong>.</p>
+                  <p>⚙️ <strong className="text-white">Probabilité :</strong> Mathématiquement programmée pour un taux de gain équilibré d'environ <strong className="text-white">33%</strong> de victoires.</p>
+                  <p>⏳ <strong className="text-white">Écran Mobile :</strong> Conception de grille 2x2 optimisée pour tenir sur tous les téléphones sans aucun scroll.</p>
+                </div>
+
+                <button
+                  onClick={() => { setShowHelp(false); if (soundEnabled) sfx.playClick(); }}
+                  className="w-full py-2 bg-yellow-400 hover:bg-yellow-350 text-indigo-950 text-xs font-black uppercase rounded-lg cursor-pointer"
+                >
+                  Démarrer le jeu !
+                </button>
+              </div>
+            </div>
+          )}
+
+        </div>
+      );
+    }
+
+    const container = document.getElementById('root');
+    const root = ReactDOM.createRoot(container);
+    root.render(<App />);
+  </script>
+</body>
+</html>
